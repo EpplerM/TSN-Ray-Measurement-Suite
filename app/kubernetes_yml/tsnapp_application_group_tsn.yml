@@ -1,0 +1,122 @@
+# SPDX-FileCopyrightText: Copyright 2025 Siemens AG
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: qos-scheduler.siemens.com/v1alpha1
+kind: ApplicationGroup
+metadata:
+  name: applicationgroup-tsnapp-k8s-performance-test-runs
+  namespace: k8s-performance-test-runs-ns
+spec:
+  minMember: 1
+
+---
+
+apiVersion: qos-scheduler.siemens.com/v1alpha1
+kind: Application
+metadata:
+  name: performance-test-run-1
+  namespace: k8s-performance-test-runs-ns
+  labels:
+    application-group: applicationgroup-tsnapp-k8s-performance-test-runs
+    # These get copied to all pods generated for this app.
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9503"
+spec:
+  workloads:
+  - basename: listener-run-1
+    template:
+      metadata:
+        labels:
+          app: listener-run-1
+      spec:
+        hostNetwork: false
+        containers:
+          - name: listener-run-1
+            image: performance-test-listener-container
+            imagePullPolicy: Never
+            tty: true
+            command: ["/bin/bash", "-c", "--"]
+            # To be sure the listener is up
+            # Make this here parametrisable somehow
+            # tail -f /dev/null otherwise the container will exit and kubernetes will restart the pod
+            args: ["chmod +x ./tsn_test_app && sudo ./tsn_test_app -l -F -u -d 1.2.3.4 -r AL && tail -f /dev/null"]
+            securityContext:
+              privileged: true
+              capabilities:
+                add:
+                  - NET_RAW
+                  - SYS_NICE
+            resources:
+              limits:
+                cpu: 100m
+                memory: 200Mi
+              requests:
+                cpu: 100m
+                memory: 200Mi
+            volumeMounts:
+              - mountPath: "/logs"
+                name: log-pv-claim
+        volumes:
+        - name: log-pv-claim
+          persistentVolumeClaim:
+            claimName: k8s-performance-test-runs-pvc
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                  - key: siemens.com.qosscheduler.ipc2
+                    operator: Exists
+
+  - basename: talker-run-1
+    template:
+      metadata:
+        labels:
+          app: talker-run-1
+      spec:
+        hostNetwork: false
+        containers:
+          - name: talker-run-1
+            image: performance-test-talker-container
+            imagePullPolicy: Never
+            tty: true
+            command: ["/bin/bash", "-c", "--"]
+            # To be sure the listener is up
+            # Make this here parametrisable somehow
+            # tail -f /dev/null otherwise the container will exit and kubernetes will restart the pod
+            args: ["sleep 5 && chmod +x ./tsn_test_app && sudo ./tsn_test_app -t -u -p 0 -o 0 -s AL -n 100000 -d svc-run-1-k8s-performance-test-runs-ns && tail -f /dev/null"]
+            env:
+            - name: TSN_APP_MODE
+              value: "-t"
+            securityContext:
+              privileged: true
+              capabilities:
+                add:
+                  - NET_RAW
+                  - SYS_NICE
+            resources:
+              limits:
+                cpu: 100m
+                memory: 200Mi
+              requests:
+                cpu: 100m
+                memory: 200Mi
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                  - key: siemens.com.qosscheduler.ipc1
+                    operator: Exists
+    interfaces:
+    - otherWorkload:
+        basename: listener-run-1
+        applicationName: performance-test-run-1
+        port: 7511
+      basename: "run-1"
+      bandwidth: "5M"
+      framesize: "1500"
+      sendInterval: "1e-3"
+      maxDelay: "1e-3"
+      serviceClass: ASSURED

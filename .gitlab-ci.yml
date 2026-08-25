@@ -1,0 +1,31 @@
+variables:
+  CI_REGISTRY_PATH: $CI_REGISTRY/ct-industrial-networks/fabos/packetcapture
+  TSHARK_IMAGE: "$CI_REGISTRY_PATH/tshark-prometheus-exporter"
+
+stages:
+  - documentation
+
+include:
+  - local: kaniko-setup.yml
+
+.proxy:
+  variables:
+    http_proxy: "${CODE_PROXY}"
+    https_proxy: "${CODE_PROXY}"
+    no_proxy: code.siemens.com,$CI_REGISTRY,ses-lava-master.ppmd.siemens.net
+
+pages:
+  stage: documentation
+  extends:
+    - .proxy
+  image: ubuntu:20.04
+  script:
+  - apt-get update && apt-get install -y python3-pip
+  - pip3 install docutils==0.17 sphinx==5.3.0 sphinx_rtd_theme==1.1.1 sphinx-argparse==0.4.0
+  - pip3 install -r app/requirements.txt
+  - sphinx-apidoc -o docs app
+  - sphinx-build -b html docs html
+  - mv html/ public
+  artifacts:
+    paths:
+    - public

@@ -1,0 +1,17 @@
+"""
+SPDX-FileCopyrightText: Copyright 2025 Siemens AG
+SPDX-License-Identifier: Apache-2.0
+"""
+FROM ubuntu:20.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y sudo libelf-dev linuxptp iproute2 tcpdump ethtool
+
+ENV PATH="${PATH}:/app"
+
+STOPSIGNAL SIGINT
+
+COPY ./tsn_test_app .
+
+ENTRYPOINT ["/bin/sh"]
